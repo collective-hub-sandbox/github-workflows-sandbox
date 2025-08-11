@@ -1,0 +1,39 @@
+name: Bump Version Tag
+
+on:
+  # We want this workflow to run on this repo as well as being a reusable workflow.
+  push:
+    branches:
+      - main
+
+  workflow_call:
+    secrets:
+      repo-token:
+        description: The token to use for bumping the version tag
+        required: true
+
+jobs:
+  bump-tag-version:
+    name: Bump and Tag Version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jefflinse/pr-semver-bump@v1.7.1
+        name: Bump and Tag Version
+        id: bump
+        with:
+          mode: bump
+          repo-token: ${{ secrets.repo-token || secrets.GITHUB_TOKEN }}
+          with-v: true
+
+      - name: Tag Major Version
+        shell: bash
+        run: |
+          version="${{ steps.bump.outputs.version }}"
+          echo "Version: $version"
+
+          major=$(echo "$version" | sed -E 's/^v([0-9]+)\..*/v\1/')
+          echo "Major version: $major"
+
+          git tag "$major"
+          git push origin "$major"

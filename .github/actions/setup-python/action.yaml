@@ -1,0 +1,25 @@
+name: Setup Python
+description: Setup python with Pipenv
+
+inputs:
+  python-version:
+    description: "The python version to use"
+    required: true
+    default: "3.11.10"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install pipenv
+      run: pipx install pipenv
+      shell: bash
+
+    - name: Setup python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+        cache: "pipenv"
+
+    - name: Sync dependencies
+      run: make sync
+      shell: bash

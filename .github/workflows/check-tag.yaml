@@ -1,0 +1,27 @@
+name: Check Release Tags
+
+on:
+  # We want this workflow to run on this repo as well as being a reusable workflow.
+  pull_request:
+    types: [labeled, unlabeled, opened, edited, reopened, synchronize, ready_for_review]
+
+  workflow_call:
+    secrets:
+      repo-token:
+        description: The token to use for checking the version tag
+        required: true
+
+jobs:
+  check-pr:
+    name: Validate Release Label
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jefflinse/pr-semver-bump@v1.7.1
+        name: Validate Pull Request Metadata
+        id: validate
+        with:
+          mode: validate
+          repo-token: ${{ secrets.repo-token || secrets.GITHUB_TOKEN }}
+          with-v: true
+

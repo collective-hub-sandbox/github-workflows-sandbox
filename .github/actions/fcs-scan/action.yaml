@@ -1,0 +1,108 @@
+name: FCS Scan
+description: Scan the repo using FSC IaC Scanning
+
+inputs:
+  falcon-client-id:
+    description: The Falcon client ID
+    required: true
+    type: string
+  pr-number:
+    description: The PR number
+    required: true
+    type: string
+  config:
+    description: The config file to use with FCS
+    required: true
+    type: string
+  falcon-client-secret:
+    description: The Falcon client secret
+    required: true
+  github-token:
+    description: The github token (used to update the PR comment)
+    required: true
+  upload-results:
+    description: Update results to Falcon?
+    required: false
+    default: false
+
+runs:
+  using: "composite"
+  steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Setup Scan
+      shell: bash
+      run: |
+        mkdir -p falcon_scan
+
+    - name: Run CrowdStrike FCS IaC Scan
+      uses: crowdstrike/fcs-action@v1.1.0
+      with:
+        falcon_client_id: ${{ inputs.falcon-client-id }}
+        falcon_region: us-2
+        report_formats: 'json'
+        output_path: ./falcon_scan
+        severities: 'critical,high,medium'
+        config: ${{ inputs.config }}
+        upload_results: ${{ inputs.upload-results }}
+      env:
+        FALCON_CLIENT_SECRET: ${{ inputs.falcon-client-secret }}
+
+    - name: Process scan results
+      shell: bash
+      run: |
+        # Allow the scan to fail but the workflow succeed
+        set +e
+
+        # Make scripts executable
+        chmod +x $GITHUB_ACTION_PATH/scripts/*.sh
+
+        # Get the scan results file path
+        SCAN_RESULTS_FILE=$(ls falcon_scan/*-scan-results.json | head -1)
+        echo "Scan results file: $SCAN_RESULTS_FILE"
+
+        # Process scan results
+        $GITHUB_ACTION_PATH/scripts/process-fcs-results.sh "$SCAN_RESULTS_FILE" scan-report.md
+        echo "Scan finished with exit code $?."
+
+        # Add JSON results as collapsible section in the comment
+        echo "" >> scan-report.md
+        echo "<details>" >> scan-report.md
+        echo "<summary>📁 <strong>View Full JSON Results</strong> (click to expand)</summary>" >> scan-report.md
+        echo "" >> scan-report.md
+        echo "\`\`\`json" >> scan-report.md
+        cat "$SCAN_RESULTS_FILE" >> scan-report.md
+        echo "" >> scan-report.md
+        echo "\`\`\`" >> scan-report.md
+        echo "" >> scan-report.md
+        echo "</details>" >> scan-report.md
+        echo "" >> scan-report.md
+
+    - name: Find Comment
+      uses: peter-evans/find-comment@v3
+      id: find-comment
+      with:
+        token: ${{ inputs.github-token }}
+        issue-number: ${{ inputs.pr-number }}
+        comment-author: 'github-actions[bot]'
+        body-includes: CrowdStrike FCS Terraform Security Scan Results
+
+    - name: Create comment
+      if: steps.find-comment.outputs.comment-id == ''
+      uses: peter-evans/create-or-update-comment@v4
+      with:
+        token: ${{ inputs.github-token }}
+        issue-number: ${{ inputs.pr-number }}
+        body-path: scan-report.md
+
+    - name: Update comment
+      if: steps.find-comment.outputs.comment-id != ''
+      uses: peter-evans/create-or-update-comment@v4
+      with:
+        token: ${{ inputs.github-token }}
+        edit-mode: replace
+        comment-id: ${{ steps.find-comment.outputs.comment-id }}
+        body-path: scan-report.md
