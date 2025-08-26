@@ -1,0 +1,46 @@
+name: Mergability
+description: Check if merging to the default branch is allowed
+
+inputs:
+  github-token:
+    description: Github User Token
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/github-script@v5
+      name: No Merge on Fridays or Weekends
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const nowLA = new Date().toLocaleString("en-US", {
+            timeZone: "America/Los_Angeles"
+          });
+          const dow = (new Date(nowLA)).getDay()
+
+          const { data: labels } = await github.rest.issues.listLabelsOnIssue({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+          })
+
+          /**
+            * Okay to merge if the `labels` on the PR includes "unsafe-friday-merge",
+            * which is a magic label to bypass the restriction, or the day of the week
+            * is NOT Friday (5), Saturday (6), or Sunday (0).
+            */
+          const mergeOK = (
+            labels.map(label => label.name).includes("unsafe-friday-merge") ||
+            ![5,6,0].includes(dow)
+          )
+
+          mergeOK || fail(
+            'Merges to master outside of business hours or on Fridays are discouraged to ensure production releases are fully supported by staff. ' +
+            'Use the label "unsafe-friday-merge" to bypass if you MUST.'
+          )
+
+          function fail(message){
+            // https://github.com/actions/toolkit/tree/main/packages/core#exit-codes
+            core.setFailed(message)
+          }
