@@ -1,0 +1,111 @@
+name: SonarQube Analysis
+description: Runs SonarQube analysis and quality gate check with skip-quality-gate label support
+
+inputs:
+  sonar-token:
+    description: 'SonarQube token'
+    required: true
+  sonar-host-url:
+    description: 'SonarQube host URL'
+    required: true
+  coverage-path:
+    description: 'Path to extract coverage artifacts to'
+    required: false
+    default: 'coverage'
+  extract-tar-files:
+    description: 'Whether to extract tar.gz files from downloaded artifacts'
+    required: false
+    default: 'false'
+  sonar-args:
+    description: 'Additional arguments to pass to SonarQube scan'
+    required: false
+    default: ''
+
+outputs:
+  skip_quality_gate:
+    description: 'Whether quality gate was skipped due to label'
+    value: ${{ steps.check-skip-label.outputs.skip_quality_gate }}
+  quality_gate_outcome:
+    description: 'Outcome of the quality gate check'
+    value: ${{ steps.sonarqube-quality-gate-check.outcome }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check for skip-quality-gate label
+      id: check-skip-label
+      shell: bash
+      run: |
+        if [[ "${{ github.event_name }}" == "pull_request" ]] && [[ "${{ contains(github.event.pull_request.labels.*.name, 'skip-quality-gate') }}" == "true" ]]; then
+          echo "skip_quality_gate=true" >> $GITHUB_OUTPUT
+          echo "::notice::PR has 'skip-quality-gate' label - quality gate will be bypassed"
+        else
+          echo "skip_quality_gate=false" >> $GITHUB_OUTPUT
+        fi
+
+    - name: Download coverage artifacts
+      if: steps.check-skip-label.outputs.skip_quality_gate != 'true'
+      uses: actions/download-artifact@v4
+      with:
+        path: ${{ inputs.coverage-path }}
+        merge-multiple: true
+
+    - name: Extract tar files
+      if: steps.check-skip-label.outputs.skip_quality_gate != 'true' && inputs.extract-tar-files == 'true'
+      shell: bash
+      run: |
+        echo "Extracting tar.gz files from ${{ inputs.coverage-path }}"
+        if ls ${{ inputs.coverage-path }}/*.tar.gz 1> /dev/null 2>&1; then
+          for file in ${{ inputs.coverage-path }}/*.tar.gz; do
+            echo "Extracting: $file"
+            tar -xzvf "$file" -C "${{ inputs.coverage-path }}/"
+          done
+          echo "Extraction complete"
+          ls -la "${{ inputs.coverage-path }}/"
+        else
+          echo "No tar.gz files found to extract"
+        fi
+
+    - name: SonarQube Analysis
+      if: steps.check-skip-label.outputs.skip_quality_gate != 'true'
+      uses: sonarsource/sonarqube-scan-action@v6
+      with:
+        args: ${{ inputs.sonar-args }}
+      env:
+        SONAR_TOKEN: ${{ inputs.sonar-token }}
+        SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
+
+    - name: SonarQube Quality Gate check
+      id: sonarqube-quality-gate-check
+      if: steps.check-skip-label.outputs.skip_quality_gate != 'true'
+      continue-on-error: true
+      uses: sonarsource/sonarqube-quality-gate-action@master
+      with:
+        pollingTimeoutSec: 600
+      env:
+        SONAR_TOKEN: ${{ inputs.sonar-token }}
+        SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
+
+    - name: Evaluate Quality Gate Status
+      shell: bash
+      run: |
+        echo "Skip Quality Gate: ${{ steps.check-skip-label.outputs.skip_quality_gate }}"
+        echo "Quality Gate Outcome: ${{ steps.sonarqube-quality-gate-check.outcome }}"
+        
+        if [[ "${{ steps.check-skip-label.outputs.skip_quality_gate }}" == "true" ]]; then
+          echo "::warning::Quality gate check skipped due to 'skip-quality-gate' label"
+          echo "✅ Workflow proceeding - quality gate check was skipped"
+        elif [[ "${{ steps.sonarqube-quality-gate-check.outcome }}" == "success" ]]; then
+          echo "::notice::Quality gate check passed"
+          echo "✅ Quality gate passed successfully"
+        elif [[ "${{ steps.sonarqube-quality-gate-check.outcome }}" == "failure" ]]; then
+          echo "::error::Quality gate check failed"
+          echo "❌ Quality gate failed - blocking merge"
+          exit 1
+        elif [[ "${{ steps.sonarqube-quality-gate-check.outcome }}" == "skipped" ]]; then
+          echo "::error::Quality gate check was skipped unexpectedly"
+          exit 1
+        else
+          echo "::warning::Quality gate status unknown"
+          echo "⚠️ Unable to determine quality gate status"
+        fi
