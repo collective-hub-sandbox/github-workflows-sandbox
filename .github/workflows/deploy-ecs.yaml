@@ -1,0 +1,291 @@
+name: Deploy ECS Services
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: "Full Docker image URI to deploy (repo:tag)"
+        required: true
+        type: string
+      deploy-role-arn:
+        description: "IAM role ARN for OIDC ECS deployment"
+        required: true
+        type: string
+      ecs-cluster-name:
+        description: "ECS cluster name"
+        required: true
+        type: string
+      ecs-service-prefix:
+        description: "ECS service name prefix (e.g., backend-staging)"
+        required: true
+        type: string
+      environment:
+        description: "GitHub environment name for deployment protection"
+        required: true
+        type: string
+      task-definition-template:
+        description: "Path to Jinja2 task definition template"
+        required: false
+        type: string
+        default: "deploy/task-definition.json.j2"
+      services-file:
+        description: "Path to services.yml manifest"
+        required: false
+        type: string
+        default: "deploy/services.yml"
+      environment-display-name:
+        description: "Display name for Slack notifications (defaults to ecs-service-prefix)"
+        required: false
+        type: string
+        default: ""
+      pre-deploy-script:
+        description: "Path to pre-deploy script in caller repo (e.g., deploy/run-migrations.sh)"
+        required: false
+        type: string
+        default: ""
+      monitor-timeout:
+        description: "Deployment monitor timeout in seconds"
+        required: false
+        type: number
+        default: 600
+      monitor-interval:
+        description: "Deployment monitor poll interval in seconds"
+        required: false
+        type: number
+        default: 15
+      runner:
+        description: "Runner label for the deploy job"
+        required: false
+        type: string
+        default: "ubuntu-latest"
+      aws-region:
+        description: "AWS region"
+        required: false
+        type: string
+        default: "us-east-1"
+    secrets:
+      slack-webhook-token:
+        description: "Bearer token for Slack deployment notifications"
+        required: false
+
+jobs:
+  register:
+    runs-on: ${{ inputs.runner }}
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      new_task_definitions: ${{ steps.register.outputs.new_task_definitions }}
+      service_matrix: ${{ steps.register.outputs.service_matrix }}
+      migration_task_definition: ${{ steps.register.outputs.migration_task_definition }}
+      migration_config: ${{ steps.register.outputs.migration_config }}
+
+    steps:
+      - uses: runs-on/action@v2
+
+      - name: Git clone the repository
+        uses: actions/checkout@v4
+
+      - name: Checkout deploy scripts
+        uses: actions/checkout@v4
+        with:
+          repository: collective-hub/github-workflows
+          path: .gha-scripts
+          sparse-checkout: .github/scripts/ecs-deploy
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.deploy-role-arn }}
+          aws-region: ${{ inputs.aws-region }}
+
+      - name: Get artifact description
+        run: |
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          TAG=$(git tag --points-at HEAD | tr '\n' ', ' | sed 's/, $//')
+
+          if [ -z "$TAG" ]; then
+            ARTIFACT_DESCRIPTION="commit $SHORT_SHA"
+          else
+            ARTIFACT_DESCRIPTION="release $TAG ($SHORT_SHA)"
+          fi
+
+          echo "Deploying $ARTIFACT_DESCRIPTION"
+          echo "ARTIFACT_DESCRIPTION=$ARTIFACT_DESCRIPTION" >> $GITHUB_ENV
+
+      - name: Send Deployment Notification
+        if: ${{ env.HAS_SLACK_TOKEN == 'true' }}
+        env:
+          HAS_SLACK_TOKEN: ${{ secrets.slack-webhook-token != '' }}
+        uses: fjogeleit/http-request-action@v1
+        with:
+          url: "https://automation.eng-collective.com/slack/github-webhook"
+          method: "POST"
+          customHeaders: '{"Content-Type": "application/json"}'
+          bearerToken: ${{ secrets.slack-webhook-token }}
+          ignoreStatusCodes: "503"
+          preventFailureOnNoResponse: true
+          data: >-
+            {
+              "type": "deployment",
+              "env_name": "${{ inputs.environment-display-name || inputs.ecs-service-prefix }}",
+              "text": "Deployment of *${{ env.ARTIFACT_DESCRIPTION }}* from *<https://github.com/${{ github.repository }}/tree/${{ github.event.workflow_run.head_branch || github.ref_name }}|${{ github.event.workflow_run.head_branch || github.ref_name }}>* to *<https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}|${{ inputs.environment-display-name || inputs.ecs-service-prefix }}>* by *<https://github.com/${{ github.event.workflow_run.actor.login || github.actor }}|${{ github.event.workflow_run.actor.login || github.actor }}>*"
+            }
+
+      - name: Register task definitions
+        id: register
+        env:
+          IMAGE: ${{ inputs.image }}
+          TASK_DEF_TEMPLATE: ${{ inputs.task-definition-template }}
+          SERVICES_FILE: ${{ inputs.services-file }}
+          ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
+          ENVIRONMENT_NAME: ${{ vars.ENVIRONMENT_NAME }}
+          DOMAIN_NAME: ${{ vars.DOMAIN_NAME }}
+          FRONTEND_DOMAIN_NAME: ${{ vars.FRONTEND_DOMAIN_NAME }}
+          SECRETS_BASE: ${{ vars.SECRETS_BASE }}
+          AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+          DATADOG_API_KEY_ARN: ${{ vars.DATADOG_API_KEY_ARN }}
+          TASK_DEF_OVERRIDES: ${{ vars.TASK_DEF_OVERRIDES }}
+        run: .gha-scripts/.github/scripts/ecs-deploy/register-task-definitions.sh
+
+  migrate:
+    needs: register
+    if: ${{ needs.register.outputs.migration_task_definition != '' }}
+    runs-on: ${{ inputs.runner }}
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: runs-on/action@v2
+
+      - name: Checkout deploy scripts
+        uses: actions/checkout@v4
+        with:
+          repository: collective-hub/github-workflows
+          path: .gha-scripts
+          sparse-checkout: .github/scripts/ecs-deploy
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.deploy-role-arn }}
+          aws-region: ${{ inputs.aws-region }}
+
+      - name: Run migration
+        env:
+          ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name }}
+          MIGRATION_TASK_DEFINITION: ${{ needs.register.outputs.migration_task_definition }}
+          SUBNET_IDS: ${{ vars.SUBNET_IDS }}
+          SECURITY_GROUP_ID: ${{ vars.SECURITY_GROUP_ID }}
+          LAUNCH_TYPE: ${{ fromJson(needs.register.outputs.migration_config).launch_type }}
+          MAX_WAIT_TIME: ${{ inputs.monitor-timeout }}
+          INTERVAL: ${{ inputs.monitor-interval }}
+          DEBUG_ENABLED: ${{ runner.debug }}
+        run: .gha-scripts/.github/scripts/ecs-deploy/run-migration.sh
+
+      - name: Send migration notification
+        if: ${{ always() && env.MIGRATION_MESSAGE != '' && env.HAS_SLACK_TOKEN == 'true' }}
+        env:
+          HAS_SLACK_TOKEN: ${{ secrets.slack-webhook-token != '' }}
+        uses: fjogeleit/http-request-action@v1
+        with:
+          url: "https://automation.eng-collective.com/slack/github-webhook"
+          method: "POST"
+          customHeaders: '{"Content-Type": "application/json"}'
+          bearerToken: ${{ secrets.slack-webhook-token }}
+          ignoreStatusCodes: "503"
+          preventFailureOnNoResponse: true
+          data: >-
+            {
+              "type": "deployment",
+              "env_name": "${{ inputs.environment-display-name || inputs.ecs-service-prefix }}",
+              "text": "${{ env.MIGRATION_MESSAGE }}"
+            }
+
+  pre-deploy:
+    needs: [register, migrate]
+    if: ${{ always() && inputs.pre-deploy-script != '' && needs.register.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
+    runs-on: ${{ inputs.runner }}
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: runs-on/action@v2
+
+      - name: Git clone the repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.deploy-role-arn }}
+          aws-region: ${{ inputs.aws-region }}
+
+      - name: Run pre-deploy script
+        env:
+          ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name }}
+          ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
+          NEW_TASK_DEFINITIONS: ${{ needs.register.outputs.new_task_definitions }}
+          MIGRATION_TASK_DEFINITION: ${{ needs.register.outputs.migration_task_definition }}
+          DEBUG_ENABLED: ${{ runner.debug }}
+          PRE_DEPLOY_SCRIPT: ${{ inputs.pre-deploy-script }}
+        run: |
+          if [[ "$PRE_DEPLOY_SCRIPT" =~ [^a-zA-Z0-9_./-] ]]; then
+            echo "Error: pre-deploy-script path contains invalid characters" >&2
+            exit 1
+          fi
+          chmod +x "$PRE_DEPLOY_SCRIPT"
+          exec "$PRE_DEPLOY_SCRIPT"
+
+  deploy:
+    needs: [register, migrate, pre-deploy]
+    # Run even if migrate/pre-deploy were skipped, but not if they failed
+    if: ${{ always() && needs.register.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') && (needs.pre-deploy.result == 'success' || needs.pre-deploy.result == 'skipped') }}
+    runs-on: ${{ inputs.runner }}
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+    strategy:
+      matrix: ${{ fromJson(needs.register.outputs.service_matrix) }}
+      fail-fast: false
+
+    name: deploy (${{ matrix.service_key }})
+
+    steps:
+      - uses: runs-on/action@v2
+
+      - name: Checkout deploy scripts
+        uses: actions/checkout@v4
+        with:
+          repository: collective-hub/github-workflows
+          path: .gha-scripts
+          sparse-checkout: .github/scripts/ecs-deploy
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.deploy-role-arn }}
+          aws-region: ${{ inputs.aws-region }}
+
+      - name: Deploy service
+        env:
+          ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name }}
+          ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
+          SERVICE_KEY: ${{ matrix.service_key }}
+          TASK_DEF_ARN: ${{ fromJson(needs.register.outputs.new_task_definitions)[matrix.service_key] }}
+        run: .gha-scripts/.github/scripts/ecs-deploy/deploy-service.sh
+
+      - name: Monitor deployment
+        env:
+          ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name }}
+          ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
+          SERVICE_KEY: ${{ matrix.service_key }}
+          MAX_WAIT_TIME: ${{ inputs.monitor-timeout }}
+          INTERVAL: ${{ inputs.monitor-interval }}
+        run: .gha-scripts/.github/scripts/ecs-deploy/monitor-deployment.sh

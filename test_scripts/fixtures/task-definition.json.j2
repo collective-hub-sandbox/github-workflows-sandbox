@@ -1,0 +1,114 @@
+{
+  "family": "{{ service_name }}",
+  "networkMode": "awsvpc",
+  "cpu": "{{ cpu }}",
+  "memory": "{{ memory }}",
+  "executionRoleArn": "arn:aws:iam::{{ aws_account_id }}:role/exec-{{ role_service_name }}",
+  "taskRoleArn": "arn:aws:iam::{{ aws_account_id }}:role/task-{{ role_service_name }}",
+  "runtimePlatform": {
+    "operatingSystemFamily": "LINUX",
+    "cpuArchitecture": "ARM64"
+  },
+  "containerDefinitions": [
+    {
+      "name": "{{ service_key }}",
+      "image": "{{ image }}",
+      "command": {{ command | tojson }},
+      "cpu": {{ cpu }},
+      "memory": {{ memory }},
+      "essential": true,
+      "healthCheck": {
+        "command": ["CMD-SHELL", "exit 0"],
+        "interval": 30,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 60
+      },
+      {% if port %}
+      "portMappings": [
+        {
+          "name": "primary",
+          "containerPort": {{ port }},
+          "hostPort": {{ port }},
+          "protocol": "tcp",
+          "appProtocol": "http"
+        }
+      ],
+      {% endif %}
+      "environment": [
+        { "name": "DD_SERVICE", "value": "{{ service_key }}" },
+        { "name": "DD_ENV", "value": "{{ environment_name }}" },
+        { "name": "LOG_LEVEL", "value": "{{ overrides.LOG_LEVEL | default('INFO') }}" },
+        { "name": "APP_URL", "value": "https://{{ frontend_domain_name }}" },
+        { "name": "BACKEND_URL", "value": "https://{{ domain_name }}" }
+      ],
+      "secrets": [
+        { "name": "DATABASE_URL", "valueFrom": "{{ secrets_base }}/database/connection_string" },
+        { "name": "REDIS_URL", "valueFrom": "{{ secrets_base }}/redis/connection_string" },
+        { "name": "API_KEY", "valueFrom": "{{ secrets_base }}/api/key" }
+      ],
+      {% if log_driver == "awslogs" %}
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/{{ role_service_name }}",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "ecs"
+        }
+      },
+      {% else %}
+      "logConfiguration": {
+        "logDriver": "awsfirelens",
+        "options": {
+          "Name": "datadog",
+          "Host": "http-intake.logs.datadoghq.com",
+          "TLS": "on",
+          "provider": "ecs",
+          "dd_service": "{{ service_key }}",
+          "dd_source": "ecs"
+        },
+        "secretOptions": [
+          { "name": "apikey", "valueFrom": "{{ datadog_api_key_arn }}" }
+        ]
+      },
+      {% endif %}
+      "linuxParameters": {
+        "capabilities": {
+          "add": [],
+          "drop": ["NET_RAW"]
+        }
+      },
+      "readonlyRootFilesystem": false
+    }{% if log_driver != "awslogs" %},
+    {
+      "name": "datadog-agent",
+      "image": "public.ecr.aws/datadog/agent:7",
+      "essential": false,
+      "environment": [
+        { "name": "ECS_FARGATE", "value": "{{ 'true' if is_fargate else 'false' }}" },
+        { "name": "DD_ECS_TASK_COLLECTION_ENABLED", "value": "true" },
+        { "name": "DD_APM_ENABLED", "value": "{{ 'true' if dd_apm_enabled else 'false' }}" }
+      ],
+      "secrets": [
+        { "name": "DD_API_KEY", "valueFrom": "{{ datadog_api_key_arn }}" }
+      ],
+      "readonlyRootFilesystem": false
+    },
+    {
+      "name": "log-router",
+      "image": "amazon/aws-for-fluent-bit:stable",
+      "essential": true,
+      "memoryReservation": 50,
+      "firelensConfiguration": {
+        "type": "fluentbit",
+        "options": {
+          "enable-ecs-log-metadata": "true",
+          "config-file-type": "file",
+          "config-file-value": "/fluent-bit/configs/parse-json.conf"
+        }
+      },
+      "readonlyRootFilesystem": false
+    }
+    {% endif %}
+  ]
+}

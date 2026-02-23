@@ -1,0 +1,102 @@
+name: Build and Push to ECR
+
+on:
+  workflow_call:
+    inputs:
+      ecr-role-arn:
+        description: "IAM role ARN for OIDC ECR authentication"
+        required: true
+        type: string
+      repository-url:
+        description: "ECR repository URL (without tag)"
+        required: true
+        type: string
+      cache-repository-url:
+        description: "ECR cache repository URL"
+        required: true
+        type: string
+      docker-tag:
+        description: "Tag to apply to the built image"
+        required: true
+        type: string
+      dockerfile:
+        description: "Path to Dockerfile relative to repo root"
+        required: false
+        type: string
+        default: "./Dockerfile"
+      build-context:
+        description: "Docker build context path"
+        required: false
+        type: string
+        default: "."
+      build-args:
+        description: "Additional Docker build args (newline-separated KEY=VALUE)"
+        required: false
+        type: string
+        default: ""
+      platform:
+        description: "Docker platform to build for (e.g. linux/arm64). Omit to use builder default."
+        required: false
+        type: string
+        default: ""
+      runner:
+        description: "Runner label for the build job"
+        required: false
+        type: string
+        default: "ubuntu-arm64"
+      aws-region:
+        description: "AWS region for ECR"
+        required: false
+        type: string
+        default: "us-east-1"
+    outputs:
+      image:
+        description: "Full image URI with tag (REPO:TAG)"
+        value: ${{ jobs.build-push.outputs.image }}
+
+jobs:
+  build-push:
+    runs-on: ${{ inputs.runner }}
+    outputs:
+      image: ${{ steps.build.outputs.image }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: runs-on/action@v2
+
+      - name: Git clone the repository
+        uses: actions/checkout@v4
+
+      - name: Checkout build scripts
+        uses: actions/checkout@v4
+        with:
+          repository: collective-hub/github-workflows
+          path: .gha-scripts
+          sparse-checkout: .github/scripts/ecr-build
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.ecr-role-arn }}
+          aws-region: ${{ inputs.aws-region }}
+
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image
+        id: build
+        env:
+          REPOSITORY_URL: ${{ inputs.repository-url }}
+          DOCKER_TAG: ${{ inputs.docker-tag }}
+          CACHE_REPOSITORY_URL: ${{ inputs.cache-repository-url }}
+          DOCKERFILE: ${{ inputs.dockerfile }}
+          BUILD_CONTEXT: ${{ inputs.build-context }}
+          EXTRA_BUILD_ARGS: ${{ inputs.build-args }}
+          PLATFORM: ${{ inputs.platform }}
+          SKIP_LOGIN: "true"
+        run: .gha-scripts/.github/scripts/ecr-build/build-and-push.sh

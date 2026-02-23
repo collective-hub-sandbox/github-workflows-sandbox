@@ -1,0 +1,20 @@
+services:
+  web:
+    command: ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "server:app"]
+    cpu: 256
+    memory: 512
+    port: 8000
+    log_driver: awslogs
+
+  worker:
+    command: ["python", "-c", "import time; [time.sleep(60) for _ in iter(int, 1)]"]
+    cpu: 256
+    memory: 512
+    log_driver: awslogs
+
+migration:
+  command: ["sh", "-c", "echo 'Running migrations...' && sleep 3 && echo 'Migrations complete.'"]
+  cpu: 256
+  memory: 512
+  launch_type: FARGATE
+  log_driver: awslogs

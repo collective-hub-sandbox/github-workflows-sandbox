@@ -1,0 +1,17 @@
+services:
+  web:
+    command: ["python", "-m", "myapp.server"]
+    cpu: 1024
+    memory: 2048
+    port: 3000
+
+  worker:
+    command: ["python", "-m", "myapp.worker"]
+    cpu: 512
+    memory: 1024
+
+migration:
+  command: ["python", "manage.py", "migrate"]
+  cpu: 512
+  memory: 1024
+  launch_type: FARGATE
