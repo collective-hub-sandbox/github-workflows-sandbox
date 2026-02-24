@@ -8,13 +8,15 @@ on:
         required: true
         type: string
       repository-url:
-        description: "ECR repository URL (without tag)"
-        required: true
+        description: "ECR repository URL (without tag). Falls back to vars.REPOSITORY_URL from the environment."
+        required: false
         type: string
+        default: ""
       cache-repository-url:
-        description: "ECR cache repository URL"
-        required: true
+        description: "ECR cache repository URL. Falls back to vars.CACHE_REPOSITORY_URL from the environment."
+        required: false
         type: string
+        default: ""
       docker-tag:
         description: "Tag to apply to the built image"
         required: true
@@ -88,9 +90,9 @@ jobs:
         id: build
         uses: collective-hub-sandbox/github-workflows-sandbox/.github/actions/ecr-build@INFRA-1217-reusable-deploy-workflow
         with:
-          repository-url: ${{ inputs.repository-url }}
+          repository-url: ${{ inputs.repository-url || vars.REPOSITORY_URL }}
           docker-tag: ${{ inputs.docker-tag }}
-          cache-repository-url: ${{ inputs.cache-repository-url }}
+          cache-repository-url: ${{ inputs.cache-repository-url || vars.CACHE_REPOSITORY_URL }}
           dockerfile: ${{ inputs.dockerfile }}
           build-context: ${{ inputs.build-context }}
           build-args: ${{ inputs.build-args }}
