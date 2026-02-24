@@ -87,13 +87,6 @@ jobs:
       - name: Git clone the repository
         uses: actions/checkout@v4
 
-      - name: Checkout deploy scripts
-        uses: actions/checkout@v4
-        with:
-          repository: collective-hub-sandbox/github-workflows-sandbox
-          path: .gha-scripts
-          sparse-checkout: .github/scripts/ecs-deploy
-
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -135,19 +128,19 @@ jobs:
 
       - name: Register task definitions
         id: register
-        env:
-          IMAGE: ${{ inputs.image }}
-          TASK_DEF_TEMPLATE: ${{ inputs.task-definition-template }}
-          SERVICES_FILE: ${{ inputs.services-file }}
-          ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
-          ENVIRONMENT_NAME: ${{ vars.ENVIRONMENT_NAME }}
-          DOMAIN_NAME: ${{ vars.DOMAIN_NAME }}
-          FRONTEND_DOMAIN_NAME: ${{ vars.FRONTEND_DOMAIN_NAME }}
-          SECRETS_BASE: ${{ vars.SECRETS_BASE }}
-          AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
-          DATADOG_API_KEY_ARN: ${{ vars.DATADOG_API_KEY_ARN }}
-          TASK_DEF_OVERRIDES: ${{ vars.TASK_DEF_OVERRIDES }}
-        run: .gha-scripts/.github/scripts/ecs-deploy/register-task-definitions.sh
+        uses: ./.github/actions/ecs-register-tasks
+        with:
+          image: ${{ inputs.image }}
+          task-definition-template: ${{ inputs.task-definition-template }}
+          services-file: ${{ inputs.services-file }}
+          ecs-service-prefix: ${{ inputs.ecs-service-prefix }}
+          environment-name: ${{ vars.ENVIRONMENT_NAME }}
+          domain-name: ${{ vars.DOMAIN_NAME }}
+          frontend-domain-name: ${{ vars.FRONTEND_DOMAIN_NAME }}
+          secrets-base: ${{ vars.SECRETS_BASE }}
+          aws-account-id: ${{ vars.AWS_ACCOUNT_ID }}
+          datadog-api-key-arn: ${{ vars.DATADOG_API_KEY_ARN }}
+          task-def-overrides: ${{ vars.TASK_DEF_OVERRIDES }}
 
   migrate:
     needs: register
@@ -161,13 +154,6 @@ jobs:
     steps:
       - uses: runs-on/action@v2
 
-      - name: Checkout deploy scripts
-        uses: actions/checkout@v4
-        with:
-          repository: collective-hub-sandbox/github-workflows-sandbox
-          path: .gha-scripts
-          sparse-checkout: .github/scripts/ecs-deploy
-
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -175,16 +161,16 @@ jobs:
           aws-region: ${{ inputs.aws-region }}
 
       - name: Run migration
-        env:
-          ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name }}
-          MIGRATION_TASK_DEFINITION: ${{ needs.register.outputs.migration_task_definition }}
-          SUBNET_IDS: ${{ vars.SUBNET_IDS }}
-          SECURITY_GROUP_ID: ${{ vars.SECURITY_GROUP_ID }}
-          LAUNCH_TYPE: ${{ fromJson(needs.register.outputs.migration_config).launch_type }}
-          MAX_WAIT_TIME: ${{ inputs.monitor-timeout }}
-          INTERVAL: ${{ inputs.monitor-interval }}
-          DEBUG_ENABLED: ${{ runner.debug }}
-        run: .gha-scripts/.github/scripts/ecs-deploy/run-migration.sh
+        uses: ./.github/actions/ecs-run-migration
+        with:
+          ecs-cluster-name: ${{ inputs.ecs-cluster-name }}
+          migration-task-definition: ${{ needs.register.outputs.migration_task_definition }}
+          subnet-ids: ${{ vars.SUBNET_IDS }}
+          security-group-id: ${{ vars.SECURITY_GROUP_ID }}
+          launch-type: ${{ fromJson(needs.register.outputs.migration_config).launch_type }}
+          max-wait-time: ${{ inputs.monitor-timeout }}
+          interval: ${{ inputs.monitor-interval }}
+          debug-enabled: ${{ runner.debug }}
 
       - name: Send migration notification
         if: ${{ always() && env.MIGRATION_MESSAGE != '' && env.HAS_SLACK_TOKEN == 'true' }}
@@ -260,13 +246,6 @@ jobs:
     steps:
       - uses: runs-on/action@v2
 
-      - name: Checkout deploy scripts
-        uses: actions/checkout@v4
-        with:
-          repository: collective-hub-sandbox/github-workflows-sandbox
-          path: .gha-scripts
-          sparse-checkout: .github/scripts/ecs-deploy
-
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -274,18 +253,18 @@ jobs:
           aws-region: ${{ inputs.aws-region }}
 
       - name: Deploy service
-        env:
-          ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name }}
-          ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
-          SERVICE_KEY: ${{ matrix.service_key }}
-          TASK_DEF_ARN: ${{ fromJson(needs.register.outputs.new_task_definitions)[matrix.service_key] }}
-        run: .gha-scripts/.github/scripts/ecs-deploy/deploy-service.sh
+        uses: ./.github/actions/ecs-deploy-service
+        with:
+          ecs-cluster-name: ${{ inputs.ecs-cluster-name }}
+          ecs-service-prefix: ${{ inputs.ecs-service-prefix }}
+          service-key: ${{ matrix.service_key }}
+          task-def-arn: ${{ fromJson(needs.register.outputs.new_task_definitions)[matrix.service_key] }}
 
       - name: Monitor deployment
-        env:
-          ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name }}
-          ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
-          SERVICE_KEY: ${{ matrix.service_key }}
-          MAX_WAIT_TIME: ${{ inputs.monitor-timeout }}
-          INTERVAL: ${{ inputs.monitor-interval }}
-        run: .gha-scripts/.github/scripts/ecs-deploy/monitor-deployment.sh
+        uses: ./.github/actions/ecs-monitor-deployment
+        with:
+          ecs-cluster-name: ${{ inputs.ecs-cluster-name }}
+          ecs-service-prefix: ${{ inputs.ecs-service-prefix }}
+          service-key: ${{ matrix.service_key }}
+          max-wait-time: ${{ inputs.monitor-timeout }}
+          interval: ${{ inputs.monitor-interval }}

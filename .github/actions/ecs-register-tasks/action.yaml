@@ -1,0 +1,72 @@
+name: Register ECS Task Definitions
+description: Renders Jinja2 task definition templates and registers them with ECS for all services in a services.yml manifest.
+
+inputs:
+  image:
+    description: "Docker image URI to deploy"
+    required: true
+  task-definition-template:
+    description: "Path to Jinja2 task definition template"
+    required: true
+  services-file:
+    description: "Path to services.yml manifest"
+    required: true
+  ecs-service-prefix:
+    description: "ECS service name prefix (e.g., backend-staging)"
+    required: true
+  environment-name:
+    description: "Environment name (e.g., staging)"
+    required: true
+  domain-name:
+    description: "App domain name"
+    required: true
+  frontend-domain-name:
+    description: "Frontend domain name"
+    required: true
+  secrets-base:
+    description: "SSM parameter path base"
+    required: true
+  aws-account-id:
+    description: "AWS account ID"
+    required: true
+  datadog-api-key-arn:
+    description: "SSM ARN for Datadog API key"
+    required: true
+  task-def-overrides:
+    description: "JSON object for per-env overrides"
+    required: false
+    default: ""
+
+outputs:
+  new_task_definitions:
+    description: "JSON map of service key -> task definition ARN"
+    value: ${{ steps.register.outputs.new_task_definitions }}
+  service_matrix:
+    description: "JSON matrix object for GitHub Actions strategy"
+    value: ${{ steps.register.outputs.service_matrix }}
+  migration_task_definition:
+    description: "Task definition ARN for migration (empty if no migration defined)"
+    value: ${{ steps.register.outputs.migration_task_definition }}
+  migration_config:
+    description: "JSON object with migration config (launch_type, command, etc.)"
+    value: ${{ steps.register.outputs.migration_config }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Register task definitions
+      id: register
+      env:
+        IMAGE: ${{ inputs.image }}
+        TASK_DEF_TEMPLATE: ${{ inputs.task-definition-template }}
+        SERVICES_FILE: ${{ inputs.services-file }}
+        ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
+        ENVIRONMENT_NAME: ${{ inputs.environment-name }}
+        DOMAIN_NAME: ${{ inputs.domain-name }}
+        FRONTEND_DOMAIN_NAME: ${{ inputs.frontend-domain-name }}
+        SECRETS_BASE: ${{ inputs.secrets-base }}
+        AWS_ACCOUNT_ID: ${{ inputs.aws-account-id }}
+        DATADOG_API_KEY_ARN: ${{ inputs.datadog-api-key-arn }}
+        TASK_DEF_OVERRIDES: ${{ inputs.task-def-overrides }}
+      run: ${{ github.action_path }}/register-task-definitions.sh
+      shell: bash

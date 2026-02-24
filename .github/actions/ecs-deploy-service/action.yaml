@@ -1,0 +1,28 @@
+name: Deploy ECS Service
+description: Deploys a single ECS service with a new task definition.
+
+inputs:
+  ecs-cluster-name:
+    description: "ECS cluster name"
+    required: true
+  ecs-service-prefix:
+    description: "Service name prefix (e.g., backend-staging)"
+    required: true
+  service-key:
+    description: "Service key from services.yml (e.g., web, celery_worker)"
+    required: true
+  task-def-arn:
+    description: "Task definition ARN to deploy"
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Deploy service
+      env:
+        ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name }}
+        ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
+        SERVICE_KEY: ${{ inputs.service-key }}
+        TASK_DEF_ARN: ${{ inputs.task-def-arn }}
+      run: ${{ github.action_path }}/deploy-service.sh
+      shell: bash
