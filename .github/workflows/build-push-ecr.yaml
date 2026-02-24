@@ -62,7 +62,7 @@ on:
 jobs:
   build-push:
     runs-on: ${{ inputs.runner }}
-    environment: ${{ inputs.environment || null }}
+    environment: ${{ inputs.environment }}
     outputs:
       image: ${{ steps.build.outputs.image }}
     permissions:
