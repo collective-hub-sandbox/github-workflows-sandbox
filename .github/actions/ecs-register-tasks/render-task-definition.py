@@ -21,7 +21,7 @@ Required env vars:
 Optional env vars:
     PORT                  - Container port (e.g., "8000")
     ROLE_SERVICE_NAME     - Service name to use for IAM role derivation (defaults to SERVICE_NAME)
-    LOG_DRIVER            - Log driver: "firelens" (default) or "awslogs"
+    LOG_DRIVER            - Log driver: "awslogs" or "firelens" (default: none, stdout/stderr to host agent)
     LAUNCH_TYPE           - Launch type: "FARGATE" (default) or "EC2"
     DD_APM_ENABLED        - Enable Datadog APM: "true" (default) or "false"
     TASK_DEF_OVERRIDES    - JSON object of per-env overrides
@@ -92,7 +92,7 @@ def main():
     # Migration tasks use this to inherit roles from an existing service.
     role_service_name = os.environ.get("ROLE_SERVICE_NAME", "") or os.environ["SERVICE_NAME"]
 
-    log_driver = os.environ.get("LOG_DRIVER", "firelens")
+    log_driver = os.environ.get("LOG_DRIVER", "")
     launch_type = os.environ.get("LAUNCH_TYPE", "primary")
     dd_apm_enabled = os.environ.get("DD_APM_ENABLED", "true").lower() == "true"
     is_fargate = launch_type.upper() == "FARGATE"

@@ -107,7 +107,7 @@ register_task_def() {
   memory=$(echo "$config_json" | jq -r '.memory')
   port=$(echo "$config_json" | jq -r '.port // empty')
   service_env=$(echo "$config_json" | jq -c '.environment // empty')
-  log_driver=$(echo "$config_json" | jq -r '.log_driver // "firelens"')
+  log_driver=$(echo "$config_json" | jq -r '.log_driver // empty')
   launch_type=$(echo "$config_json" | jq -r '.launch_type // "primary"')
   dd_apm_enabled=$(echo "$config_json" | jq -r '.dd_apm_enabled // "true"')
 
