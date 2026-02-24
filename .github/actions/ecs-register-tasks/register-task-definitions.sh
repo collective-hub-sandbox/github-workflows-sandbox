@@ -26,12 +26,11 @@
 #   ECS_SERVICE_PREFIX     - Service name prefix (e.g., "backend-staging")
 #   ENVIRONMENT_NAME       - Environment name (e.g., "staging")
 #   DOMAIN_NAME            - App domain name
-#   FRONTEND_DOMAIN_NAME   - Frontend domain name
 #   SECRETS_BASE           - SSM parameter path base
 #   AWS_ACCOUNT_ID         - AWS account ID
-#   DATADOG_API_KEY_ARN    - SSM ARN for Datadog API key
 #
 # Optional environment variables:
+#   DATADOG_API_KEY_ARN    - SSM ARN for Datadog API key (Fargate with Datadog sidecar)
 #   TASK_DEF_OVERRIDES     - JSON object for per-env overrides
 #   DRY_RUN                - Set to "true" to render and validate without registering to AWS
 #
@@ -52,7 +51,7 @@ fi
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 
 # Validate required inputs
-for var in IMAGE TASK_DEF_TEMPLATE SERVICES_FILE ECS_SERVICE_PREFIX ENVIRONMENT_NAME DOMAIN_NAME FRONTEND_DOMAIN_NAME SECRETS_BASE AWS_ACCOUNT_ID DATADOG_API_KEY_ARN; do
+for var in IMAGE TASK_DEF_TEMPLATE SERVICES_FILE ECS_SERVICE_PREFIX ENVIRONMENT_NAME DOMAIN_NAME SECRETS_BASE AWS_ACCOUNT_ID; do
   if [ -z "${!var}" ]; then
     echo "Error: $var is required but not set." >&2
     exit 1

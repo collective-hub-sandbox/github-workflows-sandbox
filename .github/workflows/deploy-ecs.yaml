@@ -136,11 +136,11 @@ jobs:
           ecs-service-prefix: ${{ inputs.ecs-service-prefix }}
           environment-name: ${{ vars.ENVIRONMENT_NAME }}
           domain-name: ${{ vars.DOMAIN_NAME }}
-          frontend-domain-name: ${{ vars.FRONTEND_DOMAIN_NAME }}
           secrets-base: ${{ vars.SECRETS_BASE }}
           aws-account-id: ${{ vars.AWS_ACCOUNT_ID }}
           datadog-api-key-arn: ${{ vars.DATADOG_API_KEY_ARN }}
           task-def-overrides: ${{ vars.TASK_DEF_OVERRIDES }}
+
 
   migrate:
     needs: register

@@ -20,9 +20,6 @@ inputs:
   domain-name:
     description: "App domain name"
     required: true
-  frontend-domain-name:
-    description: "Frontend domain name"
-    required: true
   secrets-base:
     description: "SSM parameter path base"
     required: true
@@ -30,8 +27,9 @@ inputs:
     description: "AWS account ID"
     required: true
   datadog-api-key-arn:
-    description: "SSM ARN for Datadog API key"
-    required: true
+    description: "SSM ARN for Datadog API key (required for Fargate tasks with Datadog sidecar)"
+    required: false
+    default: ""
   task-def-overrides:
     description: "JSON object for per-env overrides"
     required: false
@@ -63,7 +61,6 @@ runs:
         ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
         ENVIRONMENT_NAME: ${{ inputs.environment-name }}
         DOMAIN_NAME: ${{ inputs.domain-name }}
-        FRONTEND_DOMAIN_NAME: ${{ inputs.frontend-domain-name }}
         SECRETS_BASE: ${{ inputs.secrets-base }}
         AWS_ACCOUNT_ID: ${{ inputs.aws-account-id }}
         DATADOG_API_KEY_ARN: ${{ inputs.datadog-api-key-arn }}

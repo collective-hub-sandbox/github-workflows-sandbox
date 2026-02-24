@@ -11,7 +11,6 @@ Required env vars:
     ECS_SERVICE_PREFIX    - Service prefix (e.g., "backend-staging")
     ENVIRONMENT_NAME      - Environment name (e.g., "staging")
     DOMAIN_NAME           - Backend domain (e.g., "backend.staging-collective.com")
-    FRONTEND_DOMAIN_NAME  - Frontend domain (e.g., "app.staging-collective.com")
     SECRETS_BASE          - SSM path base (e.g., "/collective-backend/staging")
     AWS_ACCOUNT_ID        - AWS account ID
     DATADOG_API_KEY_ARN   - SSM ARN for Datadog API key
@@ -106,10 +105,9 @@ def main():
         "ecs_service_prefix": os.environ["ECS_SERVICE_PREFIX"],
         "environment_name": os.environ["ENVIRONMENT_NAME"],
         "domain_name": os.environ["DOMAIN_NAME"],
-        "frontend_domain_name": os.environ["FRONTEND_DOMAIN_NAME"],
         "secrets_base": os.environ["SECRETS_BASE"],
         "aws_account_id": os.environ["AWS_ACCOUNT_ID"],
-        "datadog_api_key_arn": os.environ["DATADOG_API_KEY_ARN"],
+        "datadog_api_key_arn": os.environ.get("DATADOG_API_KEY_ARN", ""),
         "command": command,
         "cpu": int(os.environ["CPU"]),
         "memory": int(os.environ["MEMORY"]),
