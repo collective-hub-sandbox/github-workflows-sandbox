@@ -80,7 +80,7 @@ jobs:
 
       - name: Build and push image
         id: build
-        uses: ./.github/actions/ecr-build
+        uses: collective-hub-sandbox/github-workflows-sandbox/.github/actions/ecr-build@INFRA-1217-reusable-deploy-workflow
         with:
           repository-url: ${{ inputs.repository-url }}
           docker-tag: ${{ inputs.docker-tag }}

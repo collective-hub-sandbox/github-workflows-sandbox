@@ -128,7 +128,7 @@ jobs:
 
       - name: Register task definitions
         id: register
-        uses: ./.github/actions/ecs-register-tasks
+        uses: collective-hub-sandbox/github-workflows-sandbox/.github/actions/ecs-register-tasks@INFRA-1217-reusable-deploy-workflow
         with:
           image: ${{ inputs.image }}
           task-definition-template: ${{ inputs.task-definition-template }}
@@ -161,7 +161,7 @@ jobs:
           aws-region: ${{ inputs.aws-region }}
 
       - name: Run migration
-        uses: ./.github/actions/ecs-run-migration
+        uses: collective-hub-sandbox/github-workflows-sandbox/.github/actions/ecs-run-migration@INFRA-1217-reusable-deploy-workflow
         with:
           ecs-cluster-name: ${{ inputs.ecs-cluster-name }}
           migration-task-definition: ${{ needs.register.outputs.migration_task_definition }}
@@ -253,7 +253,7 @@ jobs:
           aws-region: ${{ inputs.aws-region }}
 
       - name: Deploy service
-        uses: ./.github/actions/ecs-deploy-service
+        uses: collective-hub-sandbox/github-workflows-sandbox/.github/actions/ecs-deploy-service@INFRA-1217-reusable-deploy-workflow
         with:
           ecs-cluster-name: ${{ inputs.ecs-cluster-name }}
           ecs-service-prefix: ${{ inputs.ecs-service-prefix }}
@@ -261,7 +261,7 @@ jobs:
           task-def-arn: ${{ fromJson(needs.register.outputs.new_task_definitions)[matrix.service_key] }}
 
       - name: Monitor deployment
-        uses: ./.github/actions/ecs-monitor-deployment
+        uses: collective-hub-sandbox/github-workflows-sandbox/.github/actions/ecs-monitor-deployment@INFRA-1217-reusable-deploy-workflow
         with:
           ecs-cluster-name: ${{ inputs.ecs-cluster-name }}
           ecs-service-prefix: ${{ inputs.ecs-service-prefix }}
