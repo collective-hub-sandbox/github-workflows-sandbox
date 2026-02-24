@@ -8,17 +8,20 @@ on:
         required: true
         type: string
       deploy-role-arn:
-        description: "IAM role ARN for OIDC ECS deployment"
-        required: true
+        description: "IAM role ARN for OIDC ECS deployment. Falls back to vars.DEPLOY_ROLE_ARN."
+        required: false
         type: string
+        default: ""
       ecs-cluster-name:
-        description: "ECS cluster name"
-        required: true
+        description: "ECS cluster name. Falls back to vars.ECS_CLUSTER_NAME."
+        required: false
         type: string
+        default: ""
       ecs-service-prefix:
-        description: "ECS service name prefix (e.g., backend-staging)"
-        required: true
+        description: "ECS service name prefix (e.g., backend-staging). Falls back to vars.ECS_SERVICE_PREFIX."
+        required: false
         type: string
+        default: ""
       environment:
         description: "GitHub environment name for deployment protection"
         required: true
@@ -90,7 +93,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ inputs.deploy-role-arn }}
+          role-to-assume: ${{ inputs.deploy-role-arn || vars.DEPLOY_ROLE_ARN }}
           aws-region: ${{ inputs.aws-region }}
 
       - name: Get artifact description
@@ -133,7 +136,7 @@ jobs:
           image: ${{ inputs.image }}
           task-definition-template: ${{ inputs.task-definition-template }}
           services-file: ${{ inputs.services-file }}
-          ecs-service-prefix: ${{ inputs.ecs-service-prefix }}
+          ecs-service-prefix: ${{ inputs.ecs-service-prefix || vars.ECS_SERVICE_PREFIX }}
           environment-name: ${{ vars.ENVIRONMENT_NAME }}
           domain-name: ${{ vars.DOMAIN_NAME }}
           frontend-domain-name: ${{ vars.FRONTEND_DOMAIN_NAME }}
@@ -157,13 +160,13 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ inputs.deploy-role-arn }}
+          role-to-assume: ${{ inputs.deploy-role-arn || vars.DEPLOY_ROLE_ARN }}
           aws-region: ${{ inputs.aws-region }}
 
       - name: Run migration
         uses: collective-hub-sandbox/github-workflows-sandbox/.github/actions/ecs-run-migration@INFRA-1217-reusable-deploy-workflow
         with:
-          ecs-cluster-name: ${{ inputs.ecs-cluster-name }}
+          ecs-cluster-name: ${{ inputs.ecs-cluster-name || vars.ECS_CLUSTER_NAME }}
           migration-task-definition: ${{ needs.register.outputs.migration_task_definition }}
           subnet-ids: ${{ vars.SUBNET_IDS }}
           security-group-id: ${{ vars.SECURITY_GROUP_ID }}
@@ -209,13 +212,13 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ inputs.deploy-role-arn }}
+          role-to-assume: ${{ inputs.deploy-role-arn || vars.DEPLOY_ROLE_ARN }}
           aws-region: ${{ inputs.aws-region }}
 
       - name: Run pre-deploy script
         env:
-          ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name }}
-          ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
+          ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name || vars.ECS_CLUSTER_NAME }}
+          ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix || vars.ECS_SERVICE_PREFIX }}
           NEW_TASK_DEFINITIONS: ${{ needs.register.outputs.new_task_definitions }}
           MIGRATION_TASK_DEFINITION: ${{ needs.register.outputs.migration_task_definition }}
           DEBUG_ENABLED: ${{ runner.debug }}
@@ -249,22 +252,22 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ inputs.deploy-role-arn }}
+          role-to-assume: ${{ inputs.deploy-role-arn || vars.DEPLOY_ROLE_ARN }}
           aws-region: ${{ inputs.aws-region }}
 
       - name: Deploy service
         uses: collective-hub-sandbox/github-workflows-sandbox/.github/actions/ecs-deploy-service@INFRA-1217-reusable-deploy-workflow
         with:
-          ecs-cluster-name: ${{ inputs.ecs-cluster-name }}
-          ecs-service-prefix: ${{ inputs.ecs-service-prefix }}
+          ecs-cluster-name: ${{ inputs.ecs-cluster-name || vars.ECS_CLUSTER_NAME }}
+          ecs-service-prefix: ${{ inputs.ecs-service-prefix || vars.ECS_SERVICE_PREFIX }}
           service-key: ${{ matrix.service_key }}
           task-def-arn: ${{ fromJson(needs.register.outputs.new_task_definitions)[matrix.service_key] }}
 
       - name: Monitor deployment
         uses: collective-hub-sandbox/github-workflows-sandbox/.github/actions/ecs-monitor-deployment@INFRA-1217-reusable-deploy-workflow
         with:
-          ecs-cluster-name: ${{ inputs.ecs-cluster-name }}
-          ecs-service-prefix: ${{ inputs.ecs-service-prefix }}
+          ecs-cluster-name: ${{ inputs.ecs-cluster-name || vars.ECS_CLUSTER_NAME }}
+          ecs-service-prefix: ${{ inputs.ecs-service-prefix || vars.ECS_SERVICE_PREFIX }}
           service-key: ${{ matrix.service_key }}
           max-wait-time: ${{ inputs.monitor-timeout }}
           interval: ${{ inputs.monitor-interval }}
