@@ -8,15 +8,13 @@ on:
         required: true
         type: string
       repository-url:
-        description: "ECR repository URL (without tag). Falls back to vars.REPOSITORY_URL from the environment."
-        required: false
+        description: "ECR repository URL (without tag)"
+        required: true
         type: string
-        default: ""
       cache-repository-url:
-        description: "ECR cache repository URL. Falls back to vars.CACHE_REPOSITORY_URL from the environment."
-        required: false
+        description: "ECR cache repository URL"
+        required: true
         type: string
-        default: ""
       docker-tag:
         description: "Tag to apply to the built image"
         required: true
@@ -51,11 +49,6 @@ on:
         required: false
         type: string
         default: "us-east-1"
-      environment:
-        description: "GitHub environment name for accessing environment-scoped variables"
-        required: false
-        type: string
-        default: ""
     outputs:
       image:
         description: "Full image URI with tag (REPO:TAG)"
@@ -64,7 +57,6 @@ on:
 jobs:
   build-push:
     runs-on: ${{ inputs.runner }}
-    environment: ${{ inputs.environment }}
     outputs:
       image: ${{ steps.build.outputs.image }}
     permissions:
@@ -90,9 +82,9 @@ jobs:
         id: build
         uses: collective-hub-sandbox/github-workflows-sandbox/.github/actions/ecr-build@INFRA-1217-reusable-deploy-workflow
         with:
-          repository-url: ${{ inputs.repository-url || vars.REPOSITORY_URL }}
+          repository-url: ${{ inputs.repository-url }}
           docker-tag: ${{ inputs.docker-tag }}
-          cache-repository-url: ${{ inputs.cache-repository-url || vars.CACHE_REPOSITORY_URL }}
+          cache-repository-url: ${{ inputs.cache-repository-url }}
           dockerfile: ${{ inputs.dockerfile }}
           build-context: ${{ inputs.build-context }}
           build-args: ${{ inputs.build-args }}
