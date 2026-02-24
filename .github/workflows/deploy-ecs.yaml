@@ -90,7 +90,7 @@ jobs:
       - name: Checkout deploy scripts
         uses: actions/checkout@v4
         with:
-          repository: collective-hub/github-workflows
+          repository: collective-hub-sandbox/github-workflows-sandbox
           path: .gha-scripts
           sparse-checkout: .github/scripts/ecs-deploy
 
@@ -164,7 +164,7 @@ jobs:
       - name: Checkout deploy scripts
         uses: actions/checkout@v4
         with:
-          repository: collective-hub/github-workflows
+          repository: collective-hub-sandbox/github-workflows-sandbox
           path: .gha-scripts
           sparse-checkout: .github/scripts/ecs-deploy
 
@@ -263,7 +263,7 @@ jobs:
       - name: Checkout deploy scripts
         uses: actions/checkout@v4
         with:
-          repository: collective-hub/github-workflows
+          repository: collective-hub-sandbox/github-workflows-sandbox
           path: .gha-scripts
           sparse-checkout: .github/scripts/ecs-deploy
 
