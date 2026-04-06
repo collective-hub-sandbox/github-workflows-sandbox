@@ -1,0 +1,106 @@
+name: Register ECS Task Definitions
+description: Renders Jsonnet task definition templates and registers them with ECS.
+
+inputs:
+  image:
+    description: "Docker image URI to deploy"
+    required: true
+  task-definition-template:
+    description: "Path to Jsonnet deployment file (must export .manifest and .render)"
+    required: false
+    default: "deploy/task-definition.jsonnet"
+  ecs-service-prefix:
+    description: "ECS service name prefix (e.g., backend-staging)"
+    required: true
+  environment-name:
+    description: "Environment name (e.g., staging)"
+    required: true
+  domain-name:
+    description: "App domain name"
+    required: true
+  secrets-base:
+    description: "SSM parameter path base"
+    required: true
+  aws-account-id:
+    description: "AWS account ID"
+    required: true
+  datadog-api-key-arn:
+    description: "SSM ARN for Datadog API key (required for Fargate tasks with Datadog sidecar)"
+    required: false
+    default: ""
+  task-def-overrides:
+    description: "JSON object for per-env overrides"
+    required: false
+    default: ""
+
+outputs:
+  new_task_definitions:
+    description: "JSON map of service key -> task definition ARN"
+    value: ${{ steps.register.outputs.new_task_definitions }}
+  service_matrix:
+    description: "JSON matrix object for GitHub Actions strategy"
+    value: ${{ steps.register.outputs.service_matrix }}
+  migration_task_definition:
+    description: "Task definition ARN for migration (empty if no migration defined)"
+    value: ${{ steps.register.outputs.migration_task_definition }}
+  migration_config:
+    description: "JSON object with migration config (launch_type, command, etc.)"
+    value: ${{ steps.register.outputs.migration_config }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install jsonnet
+      shell: bash
+      run: |
+        if command -v jsonnet &>/dev/null; then
+          echo "jsonnet already installed: $(jsonnet --version)"
+          exit 0
+        fi
+        echo "Installing go-jsonnet..."
+        JSONNET_VERSION="v0.21.0"
+        # Release artifact naming: go-jsonnet_<OS>_<arch>.tar.gz
+        case "$(uname -s)-$(uname -m)" in
+          Linux-x86_64)  ARCH="Linux_x86_64" ;;
+          Linux-aarch64) ARCH="Linux_arm64" ;;
+          Darwin-x86_64) ARCH="Darwin_x86_64" ;;
+          Darwin-arm64)  ARCH="Darwin_arm64" ;;
+          *) echo "Unsupported platform: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
+        esac
+        FILENAME="go-jsonnet_${ARCH}.tar.gz"
+
+        TARBALL=$(mktemp)
+        trap 'rm -f "$TARBALL"' EXIT
+        curl -sfL -o "$TARBALL" "https://github.com/google/go-jsonnet/releases/download/${JSONNET_VERSION}/${FILENAME}"
+
+        # Verify checksum from the release's checksums.txt
+        CHECKSUMS=$(mktemp)
+        curl -sfL -o "$CHECKSUMS" "https://github.com/google/go-jsonnet/releases/download/${JSONNET_VERSION}/checksums.txt"
+        EXPECTED=$(grep "$FILENAME" "$CHECKSUMS" | awk '{print $1}')
+        ACTUAL=$(sha256sum "$TARBALL" 2>/dev/null || shasum -a 256 "$TARBALL" | awk '{print $1}')
+        ACTUAL=$(echo "$ACTUAL" | awk '{print $1}')
+        rm -f "$CHECKSUMS"
+
+        if [ -z "$EXPECTED" ] || [ "$EXPECTED" != "$ACTUAL" ]; then
+          echo "::error::Checksum mismatch for go-jsonnet: expected=$EXPECTED actual=$ACTUAL"
+          exit 1
+        fi
+
+        tar xz -C /usr/local/bin jsonnet < "$TARBALL"
+        echo "Installed: $(jsonnet --version)"
+
+    - name: Register task definitions
+      id: register
+      env:
+        IMAGE: ${{ inputs.image }}
+        TASK_DEF_TEMPLATE: ${{ inputs.task-definition-template }}
+        ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
+        ENVIRONMENT_NAME: ${{ inputs.environment-name }}
+        DOMAIN_NAME: ${{ inputs.domain-name }}
+        SECRETS_BASE: ${{ inputs.secrets-base }}
+        AWS_ACCOUNT_ID: ${{ inputs.aws-account-id }}
+        DATADOG_API_KEY_ARN: ${{ inputs.datadog-api-key-arn }}
+        TASK_DEF_OVERRIDES: ${{ inputs.task-def-overrides }}
+        JSONNET_LIB_PATH: ${{ github.action_path }}/../../../lib
+      run: ${{ github.action_path }}/register-task-definitions.sh
+      shell: bash

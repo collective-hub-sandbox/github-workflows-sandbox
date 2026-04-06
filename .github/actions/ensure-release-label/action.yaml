@@ -1,0 +1,61 @@
+name: Ensure Release Label
+description: >
+  Adds a default release label to the merged PR if none exists.
+  Designed to run on push-to-main events before pr-semver-bump,
+  which requires a "major release", "minor release", or "patch release" label.
+
+inputs:
+  default-label:
+    description: "Release label to apply when no release label is found"
+    required: false
+    default: "minor release"
+  repo-token:
+    description: "GitHub token with pull-requests: write permission"
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Ensure release label on merged PR
+      uses: actions/github-script@v7
+      env:
+        DEFAULT_LABEL: ${{ inputs.default-label }}
+      with:
+        github-token: ${{ inputs.repo-token }}
+        script: |
+          const releaseLabels = ['major release', 'minor release', 'patch release'];
+          const defaultLabel = (process.env.DEFAULT_LABEL || '').trim().toLowerCase();
+
+          if (!releaseLabels.includes(defaultLabel)) {
+            core.setFailed(`Invalid default-label "${process.env.DEFAULT_LABEL}". Expected one of: ${releaseLabels.join(', ')}`);
+            return;
+          }
+
+          // Find the PR that was just merged for this push
+          const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            commit_sha: context.sha,
+          });
+
+          const mergedPr = prs.find(pr => pr.merged_at);
+          if (!mergedPr) {
+            core.info('No merged PR found for this commit, skipping label check');
+            return;
+          }
+
+          const prLabels = mergedPr.labels.map(l => l.name);
+          const hasReleaseLabel = prLabels.some(l => releaseLabels.includes(l));
+
+          if (!hasReleaseLabel) {
+            core.info(`PR #${mergedPr.number} has no release label, adding "${defaultLabel}"`);
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: mergedPr.number,
+              labels: [defaultLabel],
+            });
+          } else {
+            core.info(`PR #${mergedPr.number} already has release label: ${prLabels.filter(l => releaseLabels.includes(l)).join(', ')}`);
+          }

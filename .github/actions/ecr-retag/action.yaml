@@ -1,0 +1,63 @@
+name: Retag ECR Image
+description: Adds a new tag to an existing ECR image without rebuilding.
+
+inputs:
+  repository-url:
+    description: "ECR repository URL (without tag)"
+    required: true
+  source-tag:
+    description: "Existing image tag to promote"
+    required: true
+  target-tag:
+    description: "New tag to apply"
+    required: true
+
+outputs:
+  image:
+    description: "Full image URI with the new tag (REPO:TARGET_TAG)"
+    value: ${{ steps.retag.outputs.image }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Retag image
+      id: retag
+      shell: bash
+      env:
+        REPOSITORY_URL: ${{ inputs.repository-url }}
+        SOURCE_TAG: ${{ inputs.source-tag }}
+        TARGET_TAG: ${{ inputs.target-tag }}
+      run: |
+        # Extract repository name from URL (everything after the /)
+        REPO_NAME="${REPOSITORY_URL#*/}"
+
+        echo "Retagging ${REPO_NAME}:${SOURCE_TAG} → ${REPO_NAME}:${TARGET_TAG}"
+
+        MANIFEST=$(aws ecr batch-get-image \
+          --repository-name "$REPO_NAME" \
+          --image-ids imageTag="$SOURCE_TAG" \
+          --query 'images[0].imageManifest' \
+          --output text)
+
+        if [ -z "$MANIFEST" ] || [ "$MANIFEST" = "None" ]; then
+          echo "::error::Image ${REPO_NAME}:${SOURCE_TAG} not found in ECR"
+          exit 1
+        fi
+
+        # put-image is idempotent if the exact tag+manifest combo already exists
+        # (ImageAlreadyExistsException). Any other error should fail the step.
+        PUT_OUTPUT=$(aws ecr put-image \
+          --repository-name "$REPO_NAME" \
+          --image-tag "$TARGET_TAG" \
+          --image-manifest "$MANIFEST" 2>&1) || {
+          if echo "$PUT_OUTPUT" | grep -q "ImageAlreadyExistsException"; then
+            echo "Tag ${TARGET_TAG} already points to the requested manifest (idempotent)."
+          else
+            echo "::error::Failed to tag ${TARGET_TAG}: ${PUT_OUTPUT}"
+            exit 1
+          fi
+        }
+
+        IMAGE="${REPOSITORY_URL}:${TARGET_TAG}"
+        echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+        echo "Successfully tagged ${IMAGE}"

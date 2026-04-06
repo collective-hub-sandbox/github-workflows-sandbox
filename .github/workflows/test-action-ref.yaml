@@ -1,0 +1,19 @@
+name: "Test: action_ref expression in uses"
+
+on:
+  workflow_call:
+
+jobs:
+  test-hardcoded:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Echo context values
+        run: |
+          echo "github.action_ref = ${{ github.action_ref }}"
+          echo "github.ref = ${{ github.ref }}"
+          echo "github.ref_name = ${{ github.ref_name }}"
+
+      - name: Test hardcoded ref in uses
+        uses: collective-hub/github-workflows/.github/actions/test-echo@main
+        with:
+          message: "hardcoded ref works"

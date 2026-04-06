@@ -1,0 +1,15 @@
+name: Test Echo
+description: Trivial action to test expression resolution in uses field
+
+inputs:
+  message:
+    description: "Message to echo"
+    required: false
+    default: "hello from test-echo"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Echo message
+      shell: bash
+      run: echo "${{ inputs.message }}"

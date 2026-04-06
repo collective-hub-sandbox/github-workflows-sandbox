@@ -1,0 +1,34 @@
+name: Monitor ECS Deployment
+description: Monitors an ECS service deployment until it completes, fails, or times out.
+
+inputs:
+  ecs-cluster-name:
+    description: "ECS cluster name"
+    required: true
+  ecs-service-prefix:
+    description: "Service name prefix (e.g., backend-staging)"
+    required: true
+  service-key:
+    description: "Service key from services.yml (e.g., web, celery_worker)"
+    required: true
+  max-wait-time:
+    description: "Timeout in seconds"
+    required: false
+    default: "600"
+  interval:
+    description: "Poll interval in seconds"
+    required: false
+    default: "15"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Monitor deployment
+      env:
+        ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name }}
+        ECS_SERVICE_PREFIX: ${{ inputs.ecs-service-prefix }}
+        SERVICE_KEY: ${{ inputs.service-key }}
+        MAX_WAIT_TIME: ${{ inputs.max-wait-time }}
+        INTERVAL: ${{ inputs.interval }}
+      run: ${{ github.action_path }}/monitor-deployment.sh
+      shell: bash

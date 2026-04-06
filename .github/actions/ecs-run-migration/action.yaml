@@ -1,0 +1,48 @@
+name: Run ECS Migration
+description: Runs a one-off ECS migration task and waits for it to complete.
+
+inputs:
+  ecs-cluster-name:
+    description: "ECS cluster name"
+    required: true
+  migration-task-definition:
+    description: "Task definition ARN for migration"
+    required: true
+  subnet-ids:
+    description: "Comma-separated subnet IDs"
+    required: true
+  security-group-id:
+    description: "Security group ID"
+    required: true
+  launch-type:
+    description: "FARGATE or a capacity provider name"
+    required: false
+    default: "FARGATE"
+  max-wait-time:
+    description: "Timeout in seconds"
+    required: false
+    default: "600"
+  interval:
+    description: "Poll interval in seconds"
+    required: false
+    default: "15"
+  debug-enabled:
+    description: "Set to 1 for debug output"
+    required: false
+    default: "0"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run migration
+      env:
+        ECS_CLUSTER_NAME: ${{ inputs.ecs-cluster-name }}
+        MIGRATION_TASK_DEFINITION: ${{ inputs.migration-task-definition }}
+        SUBNET_IDS: ${{ inputs.subnet-ids }}
+        SECURITY_GROUP_ID: ${{ inputs.security-group-id }}
+        LAUNCH_TYPE: ${{ inputs.launch-type }}
+        MAX_WAIT_TIME: ${{ inputs.max-wait-time }}
+        INTERVAL: ${{ inputs.interval }}
+        DEBUG_ENABLED: ${{ inputs.debug-enabled }}
+      run: ${{ github.action_path }}/run-migration.sh
+      shell: bash
